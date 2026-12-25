@@ -76,6 +76,6 @@ Not measured yet. `evaluate.py` will compare the agent's verdicts with my own on
 
 ## Built with
 
-Python, FastAPI, Pydantic, SQLite, pytest and the Gemini API. The web page is plain HTML, CSS and JavaScript, with the Inter font ([licence](app/static/fonts/LICENSE.txt)).
+Python, FastAPI, Pydantic, SQLite, pytest and the Gemini API. The web page is plain HTML, CSS and JavaScript, with the Geist font ([licence](app/static/fonts/LICENSE.txt)).
 
 I built it with Claude Code, which wrote most of the code from a step-by-step plan.

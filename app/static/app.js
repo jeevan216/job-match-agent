@@ -77,6 +77,16 @@ async function api(method, path, body) {
   throw new Error("Something went wrong in the app. Try again.");
 }
 
+// A coloured square with a company's initials. The same name always gets the same colour.
+function initials(company) {
+  const letters = company.split(/[^\p{L}\p{N}]+/u).filter(Boolean).map((part) => [...part][0]);
+  const total = [...company].reduce((sum, letter) => sum + letter.codePointAt(0), 0);
+  const square = el("span", {
+    className: `initials tone-${total % 4}`, text: letters.slice(0, 2).join("").toUpperCase() });
+  square.setAttribute("aria-hidden", "true"); // the full name is always beside it
+  return square;
+}
+
 // --- Job list ---
 
 const LIST_STATES = {
@@ -96,6 +106,7 @@ async function refreshList() {
     const [state, colour] = listState(job);
     const finished = job.status === "finished" || job.status === "applied";
     const link = el("a", { href: `#job-${job.id}` },
+      initials(job.company),
       el("span", { text: job.role, className: "job-role clip" }),
       finished && el("span", { text: job.score, className: "job-score" }),
       el("span", { text: job.company, className: "small quiet clip" }),
@@ -145,8 +156,8 @@ function headline(job) {
   } else if (job.status === "running") {
     [verdict, colour, note, score] = ["Checking", "", "This can take a minute or two.", null];
   }
-  return el("div", { className: `outcome ${colour} ${score === null ? "alone" : ""}` },
-    el("div", {}, el("p", { text: verdict, className: "verdict" }),
+  return el("div", { className: `outcome ${score === null ? "alone" : ""}` },
+    el("div", {}, el("p", { text: `${verdict}.`, className: `verdict ${colour} ${verdict.length > 6 ? "long" : ""}` }),
       note && el("p", { text: note, className: "note" })),
     score !== null && scoreBar(score));
 }
@@ -291,7 +302,7 @@ function waitingNote(job, note, status, copy) {
     button("Save", run(async () => { await save(); status.textContent = "Saved."; })),
     button("Copy", copy(() => box.value)),
     button("Reject", decide("reject")));
-  return el("section", {}, el("label", { htmlFor: "note", text: "Cover note", className: "as-heading" }),
+  return el("section", { className: "peach" }, el("label", { htmlFor: "note", text: "Cover note", className: "tab" }),
     el("p", { className: "small quiet", text: "Waiting for you. Check every claim before you approve it." }),
     box, actions, status);
 }
@@ -316,9 +327,9 @@ function posting(job) {
 
 function applied(job) {
   if (job.status === "failed" || job.status === "running") return null;
-  if (job.status === "applied") return el("section", {}, el("p", { text: "You marked this job as applied." }));
+  if (job.status === "applied") return el("section", { className: "bare" }, el("p", { text: "You marked this job as applied." }));
   const status = el("p", { role: "status" });
-  return el("section", {},
+  return el("section", { className: "bare" },
     el("p", { className: "quiet", text: "Press this after you apply yourself. Nothing is sent." }),
     el("div", { className: "buttons" }, button("I applied", async () => {
       try {
@@ -333,7 +344,7 @@ function applied(job) {
 function checkAgain(job) {
   if (job.status !== "finished" || !canCheckAgain(job)) return null;
   const status = el("p", { role: "status" });
-  return el("section", {},
+  return el("section", { className: "bare" },
     el("p", { className: "quiet", text: "Changed your profile? A new check replaces this result and its cover note." }),
     el("div", { className: "buttons" },
       button("Check again", (event) => retry(job, event.target, status))), status);
@@ -342,8 +353,9 @@ function checkAgain(job) {
 function showJob(job) {
   const title = el("h1", { text: job.role, tabIndex: -1 });
   result.replaceChildren(...[
-    el("header", {}, title, el("p", { text: job.company, className: "quiet" })),
-    headline(job),
+    el("section", { className: "lead" },
+      el("div", { className: "company" }, initials(job.company), el("p", { text: job.company })),
+      title, headline(job)),
     scamWarning(job),
     blockers(job),
     job.status === "running" ? null : reason(job),

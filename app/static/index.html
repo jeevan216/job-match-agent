@@ -5,27 +5,30 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Job Match</title>
   <link rel="icon" href="icon.svg">
-  <link rel="stylesheet" href="styles.css?v=4">
-  <script src="app.js?v=4" defer></script>
+  <link rel="stylesheet" href="styles.css?v=6">
+  <script src="app.js?v=6" defer></script>
 </head>
 <body>
-  <div class="phone-bar">
+  <header class="top">
     <p class="brand"><img src="icon.svg" alt="">Job Match</p>
-    <button type="button" id="jobs-toggle" aria-expanded="false" aria-controls="jobs">Menu</button>
-  </div>
-  <nav id="jobs" aria-label="Main">
-    <p class="brand"><img src="icon.svg" alt="">Job Match</p>
-    <button type="button" id="new-job" class="nav-button">New job</button>
-    <button type="button" id="open-profile" class="nav-button">Your profile</button>
-    <h2 class="nav-title">Past checks</h2>
+    <div class="links">
+      <button type="button" id="new-job">New job</button>
+      <button type="button" id="open-profile">Your profile</button>
+    </div>
+    <button type="button" id="jobs-toggle" aria-expanded="false" aria-controls="jobs">Past checks</button>
+  </header>
+  <nav id="jobs" aria-label="Past checks">
+    <h2>Past checks</h2>
     <ul id="job-list"></ul>
     <p id="job-list-empty" class="small quiet" hidden>No jobs yet. Your checks will be listed here, best match first.</p>
   </nav>
   <main>
     <form id="job-form" hidden>
-      <h1 tabindex="-1">Should you apply?</h1>
-      <p class="quiet">Paste a job posting. You get a verdict, the reasons and, if it fits, a draft cover note.</p>
-      <section id="setup" hidden></section>
+      <h1 tabindex="-1">Should you apply? <em>Find out.</em></h1>
+      <p>Paste a job posting. You get a verdict, the reasons and, if it fits, a draft cover note.</p>
+      <section id="setup" class="peach" hidden></section>
+      <div class="sheet">
+      <p class="tab">New posting</p>
       <div class="pair">
       <div class="field">
         <label for="company">Company</label>
@@ -44,11 +47,12 @@
       </div>
       <button type="submit" class="main-button">Check this job</button>
       <p id="form-message" role="status"></p>
+      </div>
     </form>
     <div id="result" hidden></div>
     <div id="profile" hidden>
-      <h1 tabindex="-1">Your profile</h1>
-      <p class="quiet">The agent can only use what is written here. Add things you can talk about for two minutes. This text is sent to Gemini, so leave out your phone, email, address and marks.</p>
+      <h1 tabindex="-1">Your skills <em>and projects.</em></h1>
+      <p>The agent can only use what is written here. Add things you can talk about for two minutes. This text is sent to Gemini, so leave out your phone, email, address and marks.</p>
       <section id="import">
         <details id="import-details">
         <summary>Fill it from your resume</summary>
@@ -72,8 +76,8 @@
         </details>
       </section>
       <div id="facts"></div>
-      <form id="fact-form">
-        <h2 id="fact-title">Add a skill or project</h2>
+      <form id="fact-form" class="sheet">
+        <h2 id="fact-title" class="tab">Add a skill or project</h2>
         <div class="field">
           <label for="fact-type">Type</label>
           <select id="fact-type">
