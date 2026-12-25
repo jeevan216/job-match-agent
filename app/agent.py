@@ -1,6 +1,6 @@
 import json
 
-MODEL = "gemini-3.8-flash"
+MODEL = "gemini-3.6-flash"
 MAX_STEPS = 12
 
 

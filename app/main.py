@@ -1,5 +1,6 @@
 """The web server: endpoints for jobs and cover notes, and the web page."""
 import json
+import logging
 from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Annotated
@@ -359,6 +360,7 @@ def suggest_facts(resume: ResumeText, client: Client):
     except ValueError:
         raise HTTPException(502, "Gemini sent an answer the app could not read. Try again.")
     except Exception as error:
+        logging.getLogger("uvicorn.error").warning("Resume import: %s", type(error).__name__)
         raise HTTPException(502, explain_error(error))
 
 

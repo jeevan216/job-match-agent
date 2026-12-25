@@ -11,6 +11,7 @@ RULES = (Path(__file__).parent / "rules.txt").read_text(encoding="utf-8")
 
 NO_KEY = "There is no Gemini key. Add GEMINI_API_KEY to the .env file, then try again."
 LIMIT_REACHED = "The free Gemini limit is reached. Wait a while, then try again."
+TOO_SLOW = "Gemini did not answer in time. It may be busy. Try again in a few minutes."
 BAD_KEY = "Gemini did not accept the key. Check GEMINI_API_KEY in the .env file."
 NO_ASSESSMENT = "The agent stopped without saving an assessment."
 
@@ -22,6 +23,8 @@ def explain_error(error):
         return LIMIT_REACHED
     if code in (401, 403) or "api key" in str(error).lower():
         return BAD_KEY
+    if code in (503, 504) or "timeout" in type(error).__name__.lower():
+        return TOO_SLOW
     if code:
         return f"Gemini returned error {code}. Try again in a few minutes."
     return f"Could not get an answer from Gemini ({type(error).__name__}). Try again."

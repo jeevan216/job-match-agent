@@ -4,7 +4,8 @@ import os
 from dotenv import load_dotenv
 from google import genai
 
-TIMEOUT_MS = 90_000
+TIMEOUT_MS = 60_000
+ATTEMPTS = 2  # the library tries 5 times by default, which can hang for minutes
 
 
 def read_key():
@@ -18,4 +19,5 @@ def make_client():
     key = read_key()
     if not key:
         return None
-    return genai.Client(api_key=key, http_options={"timeout": TIMEOUT_MS})
+    return genai.Client(api_key=key, http_options={
+        "timeout": TIMEOUT_MS, "retry_options": {"attempts": ATTEMPTS}})

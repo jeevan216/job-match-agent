@@ -4,7 +4,7 @@ from datetime import date
 import pytest
 
 from app.agent import MAX_STEPS
-from app.service import LIMIT_REACHED, NO_ASSESSMENT, NO_KEY, assess_job
+from app.service import LIMIT_REACHED, NO_ASSESSMENT, NO_KEY, TOO_SLOW, assess_job
 from tests.fake_gemini import FakeGemini, GeminiError, assessment, call
 
 
@@ -75,8 +75,8 @@ def test_finish_without_an_assessment(run, text, message):
 
 
 @pytest.mark.parametrize("error, words", [
-    (GeminiError(429), LIMIT_REACHED), (GeminiError(503), "error 503"),
-    (TimeoutError(), "TimeoutError")])
+    (GeminiError(429), LIMIT_REACHED), (GeminiError(500), "error 500"),
+    (GeminiError(503), TOO_SLOW), (TimeoutError(), TOO_SLOW)])
 def test_gemini_error(run, error, words):
     _, job = run([call("search_profile", skill="Python")], error)
     assert job["status"] == "failed"
