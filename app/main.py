@@ -4,24 +4,26 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Annotated
 
-from fastapi import Depends, FastAPI, HTTPException, Request
+from fastapi import Depends, FastAPI, HTTPException
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, StringConstraints
+from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from app import db, gemini
 from app.jobs import create_job, reset_job
-from app.profile import load_profile
+from app.profile import PROFILE_PATH, Fact, NewFact, load_profile, make_fact_id, save_profile
 from app.service import assess_job
 
 STATIC = Path(__file__).parent / "static"
 INTERRUPTED = "The app was closed before this check finished. Try again."
-EMPTY_PROFILE = "profile.json has no facts yet. Add your skills and projects, then restart the app."
+EMPTY_PROFILE = "Your profile is empty. Add your skills and projects on the Profile page first."
+BAD_PROFILE = "profile.json is not valid. Fix it, or restore the last version from Git."
 
 
 @asynccontextmanager
 async def lifespan(app):
     """Check the profile and tidy up unfinished jobs when the app starts."""
-    app.state.profile = load_profile()
+    load_profile()
     conn = db.connect()
     with conn:
         conn.execute(
@@ -33,6 +35,8 @@ async def lifespan(app):
 
 
 app = FastAPI(title="job-match-agent", lifespan=lifespan)
+# Only answer to this computer's own names, so other websites cannot read the data.
+app.add_middleware(TrustedHostMiddleware, allowed_hosts=["localhost", "127.0.0.1", "testserver"])
 
 
 # --- What each endpoint needs. Tests replace these with fakes. ---
@@ -45,8 +49,20 @@ def get_conn():
         conn.close()
 
 
-def get_profile(request: Request):
-    return request.app.state.profile
+def get_profile_path():
+    return PROFILE_PATH
+
+
+def get_profile(path: Annotated[Path, Depends(get_profile_path)]):
+    """Read the file for each request, so an edit works without a restart."""
+    try:
+        return load_profile(path)
+    except (OSError, ValueError):
+        raise HTTPException(500, BAD_PROFILE)
+
+
+def has_gemini_key():
+    return bool(gemini.read_key())
 
 
 def get_client():
@@ -56,6 +72,8 @@ def get_client():
 Conn = Annotated[object, Depends(get_conn)]
 Profile = Annotated[list, Depends(get_profile)]
 Client = Annotated[object, Depends(get_client)]
+ProfilePath = Annotated[Path, Depends(get_profile_path)]
+HasKey = Annotated[bool, Depends(has_gemini_key)]
 
 
 # --- What the page sends and receives ---
@@ -74,6 +92,15 @@ class NewJob(BaseModel):
 
 class NoteEdit(BaseModel):
     text: text(5_000)
+
+
+class Answer(BaseModel):
+    answer: text(1_000)
+
+
+class Setup(BaseModel):
+    facts: int
+    has_key: bool
 
 
 class JobSummary(BaseModel):
@@ -201,7 +228,7 @@ def retry_job(job_id: int, conn: Conn, profile: Profile, client: Client):
     require_facts(profile)
     find_row(conn, "jobs", job_id, "Job")
     if not reset_job(conn, job_id):
-        raise HTTPException(409, "Only a job that did not finish can be run again")
+        raise HTTPException(409, "This job is running, applied for, or has a decided cover note")
     assess_job(job_id, conn, profile, client)
     return read_job(conn, job_id, profile)
 
@@ -218,6 +245,15 @@ def mark_applied(job_id: int, conn: Conn, profile: Profile):
     if not changed:
         raise HTTPException(409, "This job is still being checked")
     return read_job(conn, job_id, profile)
+
+
+@app.put("/questions/{question_id}", response_model=Question)
+def answer_question(question_id: int, new: Answer, conn: Conn):
+    """Save an answer. The agent sees it the next time the job is checked."""
+    find_row(conn, "questions", question_id, "Question")
+    with conn:
+        conn.execute("UPDATE questions SET answer = ? WHERE id = ?", (new.answer, question_id))
+    return find_row(conn, "questions", question_id, "Question")
 
 
 def change_waiting_note(conn, note_id, column, value):
@@ -247,6 +283,46 @@ def approve_note(note_id: int, conn: Conn):
 @app.post("/cover-notes/{note_id}/reject", response_model=CoverNote)
 def reject_note(note_id: int, conn: Conn):
     return change_waiting_note(conn, note_id, "status", "rejected")
+
+
+# --- The profile and setup ---
+
+@app.get("/setup", response_model=Setup)
+def show_setup(profile: Profile, has_key: HasKey):
+    """Says whether there is a key, but never what it is."""
+    return {"facts": len(profile), "has_key": has_key}
+
+
+@app.get("/profile", response_model=list[Fact])
+def show_profile(profile: Profile):
+    return profile
+
+
+def without_fact(profile, fact_id):
+    others = [fact for fact in profile if fact.fact_id != fact_id]
+    if len(others) == len(profile):
+        raise HTTPException(404, "Fact not found")
+    return others
+
+
+@app.post("/profile", status_code=201, response_model=Fact)
+def add_fact(new: NewFact, profile: Profile, path: ProfilePath):
+    fact = Fact(fact_id=make_fact_id(new.name, profile), **new.model_dump())
+    save_profile([*profile, fact], path)
+    return fact
+
+
+@app.put("/profile/{fact_id}", response_model=Fact)
+def edit_fact(fact_id: str, new: NewFact, profile: Profile, path: ProfilePath):
+    without_fact(profile, fact_id)
+    fact = Fact(fact_id=fact_id, **new.model_dump())
+    save_profile([fact if f.fact_id == fact_id else f for f in profile], path)
+    return fact
+
+
+@app.delete("/profile/{fact_id}", status_code=204)
+def delete_fact(fact_id: str, profile: Profile, path: ProfilePath):
+    save_profile(without_fact(profile, fact_id), path)
 
 
 app.mount("/", StaticFiles(directory=STATIC, html=True), name="page")

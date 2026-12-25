@@ -92,9 +92,30 @@ def test_retry_a_failed_job(api):
     assert len(again["agent_log"]) == 2
 
 
-def test_retry_is_refused_for_a_finished_job(api):
-    job = make_job(api)
-    assert api.post(f"/jobs/{job['id']}/retry").status_code == 409
+def test_check_again_uses_the_answers(api):
+    job = make_job(api, [call("ask_person", question="Pay?"), call("ask_person", question="City?"),
+                         assessment()], "Apply.")
+    question = job["questions"][0]["id"]
+    assert api.put(f"/questions/{question}", json={"answer": "20,000"}).status_code == 200
+    fake = FakeGemini(*GOOD_RUN)
+    app.dependency_overrides[get_client] = lambda: fake
+    again = api.post(f"/jobs/{job['id']}/retry").json()
+    assert "Pay? Answer: 20,000" in fake.requests[0]["input"]
+    assert "City?" not in fake.requests[0]["input"]
+    assert [q["answer"] for q in again["questions"]] == ["20,000"]
+
+
+def test_answer_must_have_text_and_a_question(api):
+    assert api.put("/questions/999", json={"answer": "x"}).status_code == 404
+    assert api.put("/questions/999", json={"answer": " "}).status_code == 422
+
+
+def test_retry_is_refused_after_a_decision(api):
+    noted, applied = make_job(api), make_job(api)
+    api.post(f"/cover-notes/{noted['cover_note']['id']}/approve")
+    api.post(f"/jobs/{applied['id']}/applied")
+    for job in (noted, applied):
+        assert api.post(f"/jobs/{job['id']}/retry").status_code == 409
     assert api.post("/jobs/999/retry").status_code == 404
 
 

@@ -35,6 +35,7 @@ nav { border-right: 1px solid var(--line); padding: 40px 16px; }
 nav ul { list-style: none; margin-top: 24px; }
 nav > p { margin-top: 24px; }
 nav > button { width: 100%; text-align: left; }
+nav > button + button { margin-top: 8px; }
 nav li { border-top: 1px solid var(--line); }
 nav li a { display: block; padding: 16px 8px; color: var(--text); text-decoration: none; }
 nav li a:hover .job-role { text-decoration: underline; }
@@ -70,7 +71,7 @@ section li + li { margin-top: 8px; }
 /* Forms and buttons */
 .field { margin-top: 24px; }
 label { display: block; font-weight: 600; margin-bottom: 4px; }
-input, textarea {
+input, textarea, select {
   display: block;
   width: 100%;
   padding: 8px;
@@ -81,6 +82,7 @@ input, textarea {
   border-radius: 6px;
 }
 textarea { min-height: 40vh; margin: 8px 0; resize: vertical; }
+.short-box { min-height: 0; height: auto; field-sizing: content; }
 .note-box { min-height: 0; field-sizing: content; }
 button {
   padding: 8px 16px;
@@ -94,7 +96,11 @@ button {
 button:hover { border-color: var(--quiet); }
 button:disabled { color: var(--quiet); background: var(--page); border-color: var(--line); cursor: default; }
 .main-button { font-weight: 600; color: var(--surface); background: var(--accent); border-color: var(--accent); }
-form .main-button { margin-top: 16px; }
+#job-form > .main-button { margin-top: 16px; }
+#fact-form { border-top: 1px solid var(--line); padding-top: 24px; }
+#facts { margin-top: 24px; }
+#setup { margin-top: 24px; border-bottom: 1px solid var(--line); }
+a { color: var(--accent); }
 .buttons { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px; }
 [role=status] { margin-top: 16px; }
 [role=status]:empty { display: none; }

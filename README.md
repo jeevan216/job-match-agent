@@ -38,36 +38,16 @@ A must-have counts 2 points and a nice-to-have counts 1. Met earns all the point
 
 ## Run it
 
-You need Python 3.12 and a Gemini API key from Google AI Studio. The commands are for PowerShell.
+You need Windows, Python 3.12 and a Gemini API key from Google AI Studio.
 
-```powershell
-py -3.12 -m venv .venv
-.venv\Scripts\python.exe -m pip install -r requirements.txt
-Copy-Item .env.example .env
-```
+1. Double-click `start.bat`. The first time, it installs what it needs and opens a file called `.env`.
+2. Put your key after `GEMINI_API_KEY=` and save the file. Git ignores this file.
+3. The app opens at http://127.0.0.1:8000. Press **Your profile** and add your skills and projects.
+4. Press **New job**, paste a posting and press **Check this job**.
 
-Put your key in `.env`, after `GEMINI_API_KEY=`. Then add your own facts to `profile.json`, in this format:
+Close the black window to stop the app.
 
-```json
-[
-  {
-    "fact_id": "library_api",
-    "type": "project",
-    "name": "Library API",
-    "details": "What you built, how, and what happened.",
-    "skills": ["Python", "FastAPI"],
-    "link": ""
-  }
-]
-```
-
-`type` is `skill`, `project`, `education` or `certificate`. Leave out your phone number, email, address and marks.
-
-```powershell
-.venv\Scripts\python.exe -m uvicorn app.main:app
-```
-
-Open http://127.0.0.1:8000. The API can be tried at http://127.0.0.1:8000/docs.
+The profile is saved in `profile.json`, which Git does track, so check it before you share the repository. The API can be tried at http://127.0.0.1:8000/docs.
 
 To run the tests, which never call Gemini:
 
@@ -86,7 +66,7 @@ Not measured yet. `evaluate.py` will compare the agent's verdicts with my own on
 - A real `fact_id` proves that the entry exists, not that the judgement is right. A person still reviews it.
 - A posting could still influence the model's judgements. It cannot set the score directly, use a made-up `fact_id` or send anything.
 - The scam check uses simple patterns, so it can miss a scam or flag a normal sentence.
-- The agent's questions are shown, but they cannot be answered in the app yet.
+- The agent cannot wait for an answer. I answer its questions afterwards and check the job again.
 - The app has no sign-in. It is meant to run on your own computer only.
 - On Gemini's free tier, Google may use what is sent. Remove personal details from postings first.
 

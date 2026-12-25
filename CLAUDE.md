@@ -14,5 +14,6 @@ A student project. Its owner must be able to explain every part of it in an inte
 
 ## Commands (PowerShell, from this folder)
 
+- Start everything: double-click `start.bat`
 - Run the app: `.venv\Scripts\python.exe -m uvicorn app.main:app`
 - Run the tests: `.venv\Scripts\python.exe -m pytest -q`

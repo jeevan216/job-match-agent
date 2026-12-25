@@ -25,6 +25,7 @@ const form = $("job-form");
 const result = $("result");
 let checking = false;
 let shownId = null;
+let editing = null; // the fact being edited, or null when adding one
 
 // --- Helpers ---
 
@@ -68,6 +69,8 @@ async function api(method, path, body) {
   const data = await reply.json().catch(() => null);
   if (reply.ok) return data;
   if (typeof data?.detail === "string") throw new Error(data.detail);
+  const problem = data?.detail?.[0];
+  if (problem?.type === "value_error") throw new Error(`${problem.msg.replace("Value error, ", "")}.`);
   if (reply.status === 422) throw new Error("Something is empty or too long. Check the text and try again.");
   throw new Error("Something went wrong in the app. Try again.");
 }
@@ -137,7 +140,7 @@ function reason(job) {
   const actions = el("div", { className: "buttons" });
   const status = el("p", { role: "status" });
   if (job.status === "failed" || job.status === "needs_person") {
-    if (!job.cover_note || job.cover_note.status === "waiting") {
+    if (canCheckAgain(job)) {
       actions.append(button("Try again", (event) => retry(job, event.target, status),
         job.status === "failed" ? "main-button" : ""));
     }
@@ -171,9 +174,40 @@ function requirements(job) {
   return section("Requirements", table);
 }
 
+function canCheckAgain(job) {
+  return ["finished", "failed", "needs_person"].includes(job.status)
+    && (!job.cover_note || job.cover_note.status === "waiting");
+}
+
 function questions(job) {
   if (!job.questions.length) return null;
-  return section("Questions to find out", list(job.questions.map((q) => q.question)));
+  if (!canCheckAgain(job)) {
+    return section("Questions to find out",
+      list(job.questions.map((q) => (q.answer ? `${q.question} ${q.answer}` : q.question))));
+  }
+  const status = el("p", { role: "status" });
+  const boxes = job.questions.map((q) => [q, el("input", {
+    id: `question-${q.id}`, value: q.answer ?? "", maxLength: 1000, autocomplete: "off" })]);
+  const save = button("Save answers and check again", async () => {
+    const answered = boxes.filter(([, box]) => box.value.trim());
+    if (!answered.length) {
+      status.textContent = "Write at least one answer first.";
+      return;
+    }
+    save.disabled = true;
+    try {
+      for (const [q, box] of answered) await api("PUT", `/questions/${q.id}`, { answer: box.value });
+      await retry(job, save, status);
+    } catch (error) {
+      status.textContent = error.message;
+      save.disabled = false;
+    }
+  });
+  return section("Questions to find out",
+    el("p", { className: "quiet", text: "The posting does not say. Answer what you can." }),
+    ...boxes.map(([q, box]) => el("div", { className: "field" },
+      el("label", { htmlFor: box.id, text: q.question }), box)),
+    el("div", { className: "buttons" }, save), status);
 }
 
 function coverNote(job) {
@@ -267,6 +301,15 @@ function applied(job) {
     })), status);
 }
 
+function checkAgain(job) {
+  if (job.status !== "finished" || !canCheckAgain(job)) return null;
+  const status = el("p", { role: "status" });
+  return el("section", {},
+    el("p", { className: "quiet", text: "Changed your profile? A new check replaces this result and its cover note." }),
+    el("div", { className: "buttons" },
+      button("Check again", (event) => retry(job, event.target, status))), status);
+}
+
 function showJob(job) {
   const title = el("h1", { text: job.role, tabIndex: -1 });
   result.replaceChildren(...[
@@ -281,6 +324,7 @@ function showJob(job) {
     agentLog(job),
     posting(job),
     applied(job),
+    checkAgain(job),
   ].filter(Boolean));
   document.title = `${job.role} at ${job.company}`;
   title.focus();
@@ -300,7 +344,97 @@ async function retry(job, pressed, status) {
   else await refreshList();
 }
 
+// --- Profile view ---
+
+const TYPES = { project: "Project", skill: "Skill", education: "Education", certificate: "Certificate" };
+
+function factView(fact) {
+  const status = el("p", { role: "status" });
+  const remove = async () => {
+    if (!window.confirm(`Delete "${fact.name}" from your profile?`)) return;
+    try {
+      await api("DELETE", `/profile/${encodeURIComponent(fact.fact_id)}`);
+      if (editing?.fact_id === fact.fact_id) editFact(null);
+      await showFacts();
+    } catch (error) {
+      status.textContent = error.message;
+    }
+  };
+  return el("section", {}, el("h2", { text: fact.name }),
+    el("p", { className: "small quiet", text: [TYPES[fact.type], ...fact.skills].join(", ") }),
+    fact.details && el("p", { className: "kept-lines", text: fact.details }),
+    fact.link && el("p", { className: "small quiet", text: fact.link }),
+    el("div", { className: "buttons" },
+      button("Edit", () => { editFact(fact); $("fact-name").focus(); }), button("Delete", remove)),
+    status);
+}
+
+async function showFacts() {
+  $("facts").replaceChildren(...(await api("GET", "/profile")).map(factView));
+}
+
+function editFact(fact) {
+  editing = fact;
+  $("fact-type").value = fact?.type ?? "project";
+  $("fact-name").value = fact?.name ?? "";
+  $("fact-details").value = fact?.details ?? "";
+  $("fact-skills").value = fact?.skills.join(", ") ?? "";
+  $("fact-link").value = fact?.link ?? "";
+  $("fact-title").textContent = fact ? `Edit ${fact.name}` : "Add a skill or project";
+  $("fact-form").querySelector("[type=submit]").textContent = fact ? "Save changes" : "Add to profile";
+  $("fact-cancel").hidden = !fact;
+  $("fact-message").textContent = "";
+}
+
+async function saveFact(event) {
+  event.preventDefault();
+  const submit = event.target.querySelector("[type=submit]");
+  const fact = {
+    type: $("fact-type").value,
+    name: $("fact-name").value,
+    details: $("fact-details").value,
+    skills: $("fact-skills").value.split(",").map((s) => s.trim()).filter(Boolean),
+    link: $("fact-link").value,
+  };
+  submit.disabled = true;
+  try {
+    if (editing) await api("PUT", `/profile/${encodeURIComponent(editing.fact_id)}`, fact);
+    else await api("POST", "/profile", fact);
+    await showFacts();
+    editFact(null);
+    $("fact-message").textContent = "Saved.";
+  } catch (error) {
+    $("fact-message").textContent = error.message;
+  }
+  submit.disabled = false;
+}
+
 // --- New job view ---
+
+async function showSetup() {
+  const setup = await api("GET", "/setup");
+  const steps = [];
+  if (!setup.facts) {
+    steps.push(el("li", {}, "Add your skills and projects on the ",
+      el("a", { href: "#profile", text: "profile page" }), "."));
+  }
+  if (!setup.has_key) {
+    steps.push(el("li", { text: "Open the file .env in the project folder, put your Gemini key after GEMINI_API_KEY= and save it." }));
+  }
+  $("setup").hidden = !steps.length;
+  $("setup").replaceChildren(el("h2", { text: "Before your first check" }), el("ul", {}, ...steps));
+}
+
+// Keeps what was typed if the page is reloaded. The browser forgets it when the tab closes.
+const DRAFT = ["company", "role", "posting"];
+
+function saveDraft() {
+  for (const id of DRAFT) sessionStorage.setItem(id, $(id).value);
+}
+
+function loadDraft() {
+  for (const id of DRAFT) $(id).value = sessionStorage.getItem(id) ?? "";
+}
 
 function countPosting() {
   const length = [...$("posting").value.trim()].length;
@@ -314,7 +448,7 @@ function countPosting() {
 async function checkJob(event) {
   event.preventDefault();
   if (checking) return;
-  const submit = form.querySelector("button");
+  const submit = form.querySelector("[type=submit]");
   checking = submit.disabled = true;
   submit.textContent = "Checking this job";
   $("form-message").className = "";
@@ -324,9 +458,10 @@ async function checkJob(event) {
       company: $("company").value, role: $("role").value, posting_text: $("posting").value,
     });
     form.reset();
+    saveDraft();
     countPosting();
     $("form-message").textContent = "";
-    if (shownId === null) location.hash = `job-${job.id}`;
+    if (shownId === null && location.hash !== "#profile") location.hash = `job-${job.id}`;
     else await refreshList();
   } catch (error) {
     $("form-message").className = "bad";
@@ -339,11 +474,14 @@ async function checkJob(event) {
 
 // --- Moving between views. The address decides what is shown. ---
 
+function showOnly(view) {
+  for (const each of [form, result, $("profile")]) each.hidden = each !== view;
+}
+
 async function openJob(id) {
   const job = await api("GET", `/jobs/${id}`);
   if (shownId !== id) return; // another job was opened while this one loaded
-  form.hidden = true;
-  result.hidden = false;
+  showOnly(result);
   showJob(job);
   await refreshList();
 }
@@ -357,14 +495,15 @@ async function route() {
       await openJob(id);
       return;
     }
-    result.hidden = true;
-    form.hidden = false;
-    document.title = "New job";
-    form.querySelector("h1").focus();
+    const onProfile = location.hash === "#profile";
+    const view = onProfile ? $("profile") : form;
+    showOnly(view);
+    document.title = onProfile ? "Your profile" : "New job";
+    view.querySelector("h1").focus();
+    await (onProfile ? showFacts() : showSetup());
     await refreshList();
   } catch (error) {
-    form.hidden = true;
-    result.hidden = false;
+    showOnly(result);
     result.replaceChildren(el("p", { text: error.message }),
       el("div", { className: "buttons" }, button("Try again", route)));
   }
@@ -376,8 +515,16 @@ $("new-job").onclick = () => {
 };
 $("jobs-toggle").onclick = () => toggleList(!$("jobs").classList.contains("open"));
 $("job-list").onclick = (event) => { if (event.target.closest("a")) toggleList(false); };
+$("open-profile").onclick = () => {
+  if (location.hash === "#profile") route();
+  else location.hash = "profile";
+};
+$("fact-form").onsubmit = saveFact;
+$("fact-cancel").onclick = () => editFact(null);
 $("posting").oninput = countPosting;
+form.addEventListener("input", saveDraft);
 form.onsubmit = checkJob;
 window.onhashchange = route;
+loadDraft();
 countPosting();
 route();

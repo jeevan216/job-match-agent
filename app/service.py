@@ -38,11 +38,22 @@ def make_log(conn, job_id):
     return log
 
 
-def describe_job(job):
+def describe_answers(conn, job_id):
+    rows = conn.execute(
+        "SELECT question, answer FROM questions WHERE job_id = ? AND answer IS NOT NULL"
+        " ORDER BY id", (job_id,)).fetchall()
+    if not rows:
+        return ""
+    lines = [f"- {row['question']} Answer: {row['answer']}" for row in rows]
+    return "\n\nThe student already answered these. Do not ask them again.\n" + "\n".join(lines)
+
+
+def describe_job(job, answers=""):
     return (
         f"Today's date is {date.today().isoformat()}.\n"
         f"Company: {job['company']}\nRole: {job['role']}\n\n"
         f"The job posting starts here.\n{job['posting_text']}\nThe job posting ends here."
+        f"{answers}"
     )
 
 
@@ -53,7 +64,8 @@ def ask_agent(conn, job, profile, client):
     functions = {spec["name"]: getattr(tools, spec["name"]) for spec in TOOL_SPECS}
     try:
         return run_agent(
-            client, RULES, describe_job(job), TOOL_SPECS, functions, make_log(conn, job["id"])
+            client, RULES, describe_job(job, describe_answers(conn, job["id"])),
+            TOOL_SPECS, functions, make_log(conn, job["id"]),
         )
     except Exception as error:
         logging.getLogger(__name__).warning("Job %s failed: %s", job["id"], type(error).__name__)

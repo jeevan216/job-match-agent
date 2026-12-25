@@ -14,19 +14,20 @@ def create_job(conn, company, role, posting_text):
 
 
 def reset_job(conn, job_id):
-    """Clear what a failed run left behind, so the job can run again.
+    """Clear the last run, so the job can be checked again. Answers are kept.
 
-    Returns False if the job is not in a state that can be run again.
+    Returns False if it is running, applied for, or has a decided cover note.
     """
     with conn:
         started = conn.execute(
             "UPDATE jobs SET status = 'running', message = '', score = NULL, verdict = NULL,"
-            " blockers = '[]' WHERE id = ? AND status IN ('failed', 'needs_person')"
+            " blockers = '[]' WHERE id = ? AND status IN ('finished', 'failed', 'needs_person')"
             " AND NOT EXISTS (SELECT 1 FROM cover_notes"
             "   WHERE job_id = jobs.id AND status != 'waiting')",
             (job_id,),
         ).rowcount
         if started:
-            for table in ("requirements", "questions", "cover_notes", "agent_log"):
+            for table in ("requirements", "cover_notes", "agent_log"):
                 conn.execute(f"DELETE FROM {table} WHERE job_id = ?", (job_id,))
+            conn.execute("DELETE FROM questions WHERE job_id = ? AND answer IS NULL", (job_id,))
     return bool(started)

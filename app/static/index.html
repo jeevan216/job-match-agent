@@ -14,12 +14,14 @@
   </div>
   <nav id="jobs" aria-label="Jobs">
     <button type="button" id="new-job">New job</button>
+    <button type="button" id="open-profile">Your profile</button>
     <ul id="job-list"></ul>
     <p id="job-list-empty" class="small quiet" hidden>No jobs yet. Paste a posting to check your first one.</p>
   </nav>
   <main>
     <form id="job-form" hidden>
       <h1 tabindex="-1">New job</h1>
+      <section id="setup" hidden></section>
       <div class="field">
         <label for="company">Company</label>
         <input id="company" required maxlength="200" autocomplete="off">
@@ -38,6 +40,46 @@
       <p id="form-message" role="status"></p>
     </form>
     <div id="result" hidden></div>
+    <div id="profile" hidden>
+      <h1 tabindex="-1">Your profile</h1>
+      <p class="quiet">The agent can only use what is written here. Add things you can talk about for two minutes. This text is sent to Gemini, so leave out your phone, email, address and marks.</p>
+      <div id="facts"></div>
+      <form id="fact-form">
+        <h2 id="fact-title">Add a skill or project</h2>
+        <div class="field">
+          <label for="fact-type">Type</label>
+          <select id="fact-type">
+            <option value="project">Project</option>
+            <option value="skill">Skill</option>
+            <option value="education">Education</option>
+            <option value="certificate">Certificate</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="fact-name">Name</label>
+          <input id="fact-name" required autocomplete="off">
+        </div>
+        <div class="field">
+          <label for="fact-details">Details</label>
+          <p id="details-help" class="small quiet">For a project: what it does, what you built yourself and what happened.</p>
+          <textarea id="fact-details" class="short-box" aria-describedby="details-help"></textarea>
+        </div>
+        <div class="field">
+          <label for="fact-skills">Skills used</label>
+          <p id="skills-help" class="small quiet">Put a comma between them, such as Python, FastAPI, SQLite.</p>
+          <input id="fact-skills" autocomplete="off" aria-describedby="skills-help">
+        </div>
+        <div class="field">
+          <label for="fact-link">Link, if there is one</label>
+          <input id="fact-link" autocomplete="off">
+        </div>
+        <div class="buttons">
+          <button type="submit" class="main-button">Add to profile</button>
+          <button type="button" id="fact-cancel" hidden>Cancel</button>
+        </div>
+        <p id="fact-message" role="status"></p>
+      </form>
+    </div>
   </main>
 </body>
 </html>
