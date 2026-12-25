@@ -4,24 +4,29 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Job Match</title>
-  <link rel="icon" href="data:,">
-  <link rel="stylesheet" href="styles.css">
-  <script src="app.js" defer></script>
+  <link rel="icon" href="icon.svg">
+  <link rel="stylesheet" href="styles.css?v=4">
+  <script src="app.js?v=4" defer></script>
 </head>
 <body>
   <div class="phone-bar">
-    <button type="button" id="jobs-toggle" aria-expanded="false" aria-controls="jobs">Jobs</button>
+    <p class="brand"><img src="icon.svg" alt="">Job Match</p>
+    <button type="button" id="jobs-toggle" aria-expanded="false" aria-controls="jobs">Menu</button>
   </div>
-  <nav id="jobs" aria-label="Jobs">
-    <button type="button" id="new-job">New job</button>
-    <button type="button" id="open-profile">Your profile</button>
+  <nav id="jobs" aria-label="Main">
+    <p class="brand"><img src="icon.svg" alt="">Job Match</p>
+    <button type="button" id="new-job" class="nav-button">New job</button>
+    <button type="button" id="open-profile" class="nav-button">Your profile</button>
+    <h2 class="nav-title">Past checks</h2>
     <ul id="job-list"></ul>
-    <p id="job-list-empty" class="small quiet" hidden>No jobs yet. Paste a posting to check your first one.</p>
+    <p id="job-list-empty" class="small quiet" hidden>No jobs yet. Your checks will be listed here, best match first.</p>
   </nav>
   <main>
     <form id="job-form" hidden>
-      <h1 tabindex="-1">New job</h1>
+      <h1 tabindex="-1">Should you apply?</h1>
+      <p class="quiet">Paste a job posting. You get a verdict, the reasons and, if it fits, a draft cover note.</p>
       <section id="setup" hidden></section>
+      <div class="pair">
       <div class="field">
         <label for="company">Company</label>
         <input id="company" required maxlength="200" autocomplete="off">
@@ -29,6 +34,7 @@
       <div class="field">
         <label for="role">Role</label>
         <input id="role" required maxlength="200" autocomplete="off">
+      </div>
       </div>
       <div class="field">
         <label for="posting">Job posting</label>
@@ -44,7 +50,8 @@
       <h1 tabindex="-1">Your profile</h1>
       <p class="quiet">The agent can only use what is written here. Add things you can talk about for two minutes. This text is sent to Gemini, so leave out your phone, email, address and marks.</p>
       <section id="import">
-        <h2>Fill it from your resume</h2>
+        <details id="import-details">
+        <summary>Fill it from your resume</summary>
         <form id="resume-form">
           <div class="field">
             <label for="resume-file">Choose your resume</label>
@@ -62,6 +69,7 @@
           <p id="resume-message" role="status"></p>
         </form>
         <div id="drafts" tabindex="-1"></div>
+        </details>
       </section>
       <div id="facts"></div>
       <form id="fact-form">

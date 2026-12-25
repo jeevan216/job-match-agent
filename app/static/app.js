@@ -79,21 +79,27 @@ async function api(method, path, body) {
 
 // --- Job list ---
 
-const UNFINISHED = { failed: "Failed", needs_person: "Not finished", running: "Checking" };
+const LIST_STATES = {
+  failed: ["Failed", "bad"],
+  needs_person: ["Not finished", "warning"],
+  running: ["Checking", "quiet"],
+  applied: ["Applied", "quiet"],
+};
 
-function listStatus(job) {
-  if (UNFINISHED[job.status]) return UNFINISHED[job.status];
-  const verdict = `${VERDICTS[job.verdict]?.[0] ?? "No verdict"}${job.score === null ? "" : `, ${job.score}`}`;
-  return job.status === "applied" ? `${verdict}. Applied` : verdict;
+function listState(job) {
+  return LIST_STATES[job.status] ?? VERDICTS[job.verdict] ?? ["No verdict", "quiet"];
 }
 
 async function refreshList() {
   const jobs = await api("GET", "/jobs");
   $("job-list").replaceChildren(...jobs.map((job) => {
+    const [state, colour] = listState(job);
+    const finished = job.status === "finished" || job.status === "applied";
     const link = el("a", { href: `#job-${job.id}` },
-      el("span", { text: job.role, className: "job-role" }),
-      el("span", { text: job.company, className: "small quiet" }),
-      el("span", { text: listStatus(job), className: "small quiet" }));
+      el("span", { text: job.role, className: "job-role clip" }),
+      finished && el("span", { text: job.score, className: "job-score" }),
+      el("span", { text: job.company, className: "small quiet clip" }),
+      el("span", { text: state, className: `job-verdict ${colour}` }));
     if (job.id === shownId) link.setAttribute("aria-current", "page");
     return el("li", {}, link);
   }));
@@ -107,35 +113,56 @@ function toggleList(open) {
 
 // --- Result view ---
 
+const PASS_MARK = 60; // the same number as in app/scoring.py and styles.css
+
+function outcomeNote(job) {
+  if (job.scam_signs.length) return "The posting has a warning sign.";
+  if (job.blockers.length) return "Something in the posting rules you out.";
+  const musts = job.requirements.filter((r) => r.importance === "must");
+  if (!musts.length) return "";
+  return `You fully meet ${musts.filter((r) => r.status === "met").length} of ${musts.length} must-haves.`;
+}
+
+function scoreBar(score) {
+  const fill = el("span");
+  fill.style.width = `${score}%`;
+  const bar = el("div", { className: "bar" }, fill);
+  bar.setAttribute("aria-hidden", "true"); // the words around it say the same
+  return el("div", { className: "score" },
+    el("p", {}, el("strong", { text: score }), " of 100"), bar,
+    el("p", { className: "small", text: `${PASS_MARK} or more is needed to apply` }));
+}
+
 function headline(job) {
-  const score = job.score === null ? "" : `Score ${job.score} of 100`;
-  let verdict = VERDICTS[job.verdict] ?? ["No verdict", ""];
-  let side = score;
+  let [verdict, colour] = VERDICTS[job.verdict] ?? ["No verdict", ""];
+  let note = outcomeNote(job);
+  let score = job.score;
   if (job.status === "failed") {
-    [verdict, side] = [["Check failed", "bad"], ""];
+    [verdict, colour, note, score] = ["Check failed", "bad", "", null];
   } else if (job.status === "needs_person") {
-    side = job.verdict ? `So far: ${verdict[0]}. ${score}` : "";
-    verdict = ["Not finished", "warning"];
+    note = job.verdict ? `So far: ${verdict}. The agent did not finish.` : "The agent did not finish.";
+    [verdict, colour] = ["Not finished", "warning"];
   } else if (job.status === "running") {
-    [verdict, side] = [["Checking this job", ""], ""];
+    [verdict, colour, note, score] = ["Checking", "", "This can take a minute or two.", null];
   }
-  return el("div", { className: "headline" },
-    el("p", { text: verdict[0], className: `verdict ${verdict[1]}` }),
-    side && el("p", { text: side, className: "small quiet" }));
+  return el("div", { className: `outcome ${colour} ${score === null ? "alone" : ""}` },
+    el("div", {}, el("p", { text: verdict, className: "verdict" }),
+      note && el("p", { text: note, className: "note" })),
+    score !== null && scoreBar(score));
 }
 
 function scamWarning(job) {
   if (!job.scam_signs.length) return null;
   return section("Scam warning",
-    el("p", { className: "warning", text: "Check this company yourself before you reply. The posting says:" }),
-    list(job.scam_signs.map((s) => `“${s}”`)));
+    el("p", { text: "Check this company yourself before you reply. The posting says:" }),
+    list(job.scam_signs.map((s) => `“${s}”`), "quotes warning"));
 }
 
 function blockers(job) {
   if (!job.blockers.length) return null;
   return section("What rules you out",
-    el("p", { className: "quiet", text: "The posting says:" }),
-    list(job.blockers.map((s) => `“${s}”`)));
+    el("p", { text: "The posting says:" }),
+    list(job.blockers.map((s) => `“${s}”`), "quotes bad"));
 }
 
 function reason(job) {
@@ -264,7 +291,7 @@ function waitingNote(job, note, status, copy) {
     button("Save", run(async () => { await save(); status.textContent = "Saved."; })),
     button("Copy", copy(() => box.value)),
     button("Reject", decide("reject")));
-  return el("section", {}, el("label", { htmlFor: "note", text: "Cover note" }),
+  return el("section", {}, el("label", { htmlFor: "note", text: "Cover note", className: "as-heading" }),
     el("p", { className: "small quiet", text: "Waiting for you. Check every claim before you approve it." }),
     box, actions, status);
 }
@@ -329,26 +356,36 @@ function showJob(job) {
     checkAgain(job),
   ].filter(Boolean));
   document.title = `${job.role} at ${job.company}`;
-  title.focus();
+  title.focus({ preventScroll: true });
 }
 
 async function retry(job, pressed, status) {
   pressed.disabled = true;
+  status.className = "working";
   status.textContent = "Checking this job. This can take a minute or two.";
   try {
     await api("POST", `/jobs/${job.id}/retry`);
   } catch (error) {
+    status.className = "bad";
     status.textContent = error.message;
     pressed.disabled = false;
     return;
   }
-  if (shownId === job.id) await openJob(job.id);
+  if (shownId === job.id) {
+    await openJob(job.id);
+    window.scrollTo(0, 0);
+  }
   else await refreshList();
 }
 
 // --- Profile view ---
 
 const TYPES = { project: "Project", skill: "Skill", education: "Education", certificate: "Certificate" };
+
+function describeFact(fact) {
+  return [el("p", { className: "small quiet", text: TYPES[fact.type] }),
+    fact.skills.length ? list(fact.skills, "tags") : ""];
+}
 
 function factView(fact) {
   const status = el("p", { role: "status" });
@@ -363,7 +400,7 @@ function factView(fact) {
     }
   };
   return el("section", {}, el("h2", { text: fact.name }),
-    el("p", { className: "small quiet", text: [TYPES[fact.type], ...fact.skills].join(", ") }),
+    ...describeFact(fact),
     fact.details && el("p", { className: "kept-lines", text: fact.details }),
     fact.link && el("p", { className: "small quiet", text: fact.link }),
     el("div", { className: "buttons" },
@@ -373,6 +410,12 @@ function factView(fact) {
 
 async function showFacts() {
   $("facts").replaceChildren(...(await api("GET", "/profile")).map(factView));
+}
+
+// The resume step starts open only while the profile is empty.
+async function showProfile() {
+  await showFacts();
+  $("import-details").open = !$("facts").childElementCount || $("drafts").childElementCount > 0;
 }
 
 function editFact(fact) {
@@ -447,7 +490,7 @@ function draftView(fact, number, isSaved) {
   const box = el("input", { type: "checkbox", id: `draft-${number}`, checked: !isSaved });
   const row = el("div", { className: "draft" }, box, el("div", {},
     el("label", { htmlFor: box.id, text: fact.name }),
-    el("p", { className: "small quiet", text: [TYPES[fact.type], ...fact.skills].join(", ") }),
+    ...describeFact(fact),
     isSaved && el("p", { className: "small warning", text: "Already in your profile. Tick it to add a second copy." }),
     fact.details && el("p", { className: "small kept-lines", text: fact.details })));
   return { fact, box, row };
@@ -505,7 +548,7 @@ async function showSetup() {
     steps.push(el("li", { text: "Open the file .env in the project folder, put your Gemini key after GEMINI_API_KEY= and save it." }));
   }
   $("setup").hidden = !steps.length;
-  $("setup").replaceChildren(el("h2", { text: "Before your first check" }), el("ul", {}, ...steps));
+  $("setup").replaceChildren(el("h2", { text: "Before your first check" }), el("ol", {}, ...steps));
 }
 
 // Keeps what was typed if the page is reloaded. The browser forgets it when the tab closes.
@@ -534,7 +577,7 @@ async function checkJob(event) {
   const submit = form.querySelector("[type=submit]");
   checking = submit.disabled = true;
   submit.textContent = "Checking this job";
-  $("form-message").className = "";
+  $("form-message").className = "working";
   $("form-message").textContent = "The agent is reading the posting. This can take a minute or two.";
   try {
     const job = await api("POST", "/jobs", {
@@ -543,6 +586,7 @@ async function checkJob(event) {
     form.reset();
     saveDraft();
     countPosting();
+    $("form-message").className = "";
     $("form-message").textContent = "";
     if (shownId === null && location.hash !== "#profile") location.hash = `job-${job.id}`;
     else await refreshList();
@@ -569,21 +613,32 @@ async function openJob(id) {
   await refreshList();
 }
 
+function markCurrent() {
+  const current = { "": "new-job", "#profile": "open-profile" }[location.hash];
+  for (const name of ["new-job", "open-profile"]) {
+    if (name === current) $(name).setAttribute("aria-current", "page");
+    else $(name).removeAttribute("aria-current");
+  }
+}
+
 async function route() {
   const id = Number(location.hash.match(/^#job-(\d+)$/)?.[1]) || null;
   shownId = id;
+  markCurrent();
   toggleList(false);
   try {
     if (id) {
       await openJob(id);
+      window.scrollTo(0, 0);
       return;
     }
     const onProfile = location.hash === "#profile";
     const view = onProfile ? $("profile") : form;
     showOnly(view);
+    window.scrollTo(0, 0);
     document.title = onProfile ? "Your profile" : "New job";
-    view.querySelector("h1").focus();
-    await (onProfile ? showFacts() : showSetup());
+    view.querySelector("h1").focus({ preventScroll: true });
+    await (onProfile ? showProfile() : showSetup());
     await refreshList();
   } catch (error) {
     showOnly(result);
