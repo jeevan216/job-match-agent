@@ -25,6 +25,10 @@ Three rules keep it honest:
 
 A must-have counts 2 points and a nice-to-have counts 1. Met earns all the points, partial earns half and missing earns none. A score of 60 or more means apply. Any blocker, such as "2024 graduates only", means skip. Any scam sign means check first.
 
+### Filling the profile from a resume
+
+Python reads the file on my computer and takes out phone numbers, emails and marks. I check the text, then Gemini picks out projects, skills, education and certificates. Python drops anything whose exact words are not in the resume, and nothing is saved until I tick it.
+
 ## The six tools
 
 | Tool | What it does |
@@ -42,7 +46,7 @@ You need Windows, Python 3.12 and a Gemini API key from Google AI Studio.
 
 1. Double-click `start.bat`. The first time, it installs what it needs and opens a file called `.env`.
 2. Put your key after `GEMINI_API_KEY=` and save the file. Git ignores this file.
-3. The app opens at http://127.0.0.1:8000. Press **Your profile** and add your skills and projects.
+3. The app opens at http://127.0.0.1:8000. Press **Your profile** and choose your resume, or add your skills and projects by hand.
 4. Press **New job**, paste a posting and press **Check this job**.
 
 Close the black window to stop the app.

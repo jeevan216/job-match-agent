@@ -56,12 +56,14 @@ function list(items, className = "") {
 }
 
 async function api(method, path, body) {
+  const isFile = body instanceof File;
+  const type = isFile ? "application/octet-stream" : "application/json";
   let reply;
   try {
     reply = await fetch(path, {
       method,
-      headers: body ? { "Content-Type": "application/json" } : {},
-      body: body ? JSON.stringify(body) : undefined,
+      headers: body ? { "Content-Type": type } : {},
+      body: isFile ? body : body && JSON.stringify(body),
     });
   } catch {
     throw new Error("Could not reach the app. Check that it is still running, then try again.");
@@ -409,13 +411,94 @@ async function saveFact(event) {
   submit.disabled = false;
 }
 
+// --- Filling the profile from a resume ---
+
+async function readResume() {
+  const [file] = $("resume-file").files;
+  if (!file) return;
+  $("resume-message").textContent = "Reading the file.";
+  try {
+    $("resume-text").value = (await api("POST", "/resume/text", file)).text;
+    $("resume-message").textContent = "Read. Check the text above before you go on.";
+  } catch (error) {
+    $("resume-message").textContent = error.message;
+  }
+  $("resume-file").value = ""; // so the same file can be chosen again
+}
+
+async function findFacts(event) {
+  event.preventDefault();
+  const submit = event.target.querySelector("[type=submit]");
+  submit.disabled = true;
+  $("drafts").replaceChildren();
+  $("resume-message").textContent = "Reading your resume. This can take a minute.";
+  try {
+    const found = await api("POST", "/resume/facts", { text: $("resume-text").value });
+    const saved = new Set((await api("GET", "/profile")).map((fact) => fact.name.toLowerCase()));
+    $("resume-message").textContent = "";
+    showDrafts(found, saved);
+  } catch (error) {
+    $("resume-message").textContent = error.message;
+  }
+  submit.disabled = false;
+}
+
+function draftView(fact, number, isSaved) {
+  const box = el("input", { type: "checkbox", id: `draft-${number}`, checked: !isSaved });
+  const row = el("div", { className: "draft" }, box, el("div", {},
+    el("label", { htmlFor: box.id, text: fact.name }),
+    el("p", { className: "small quiet", text: [TYPES[fact.type], ...fact.skills].join(", ") }),
+    isSaved && el("p", { className: "small warning", text: "Already in your profile. Tick it to add a second copy." }),
+    fact.details && el("p", { className: "small kept-lines", text: fact.details })));
+  return { fact, box, row };
+}
+
+function showDrafts(found, saved) {
+  const status = el("p", { role: "status" });
+  if (!found.facts.length) {
+    $("drafts").replaceChildren(el("p", { text: "Nothing was found. Check that the text above is your resume." }));
+    return;
+  }
+  const drafts = found.facts.map((fact, i) => draftView(fact, i, saved.has(fact.name.toLowerCase())));
+  const save = button("Add ticked to profile", async () => {
+    const ticked = drafts.filter((draft) => draft.box.checked);
+    if (!ticked.length) {
+      status.textContent = "Tick at least one first.";
+      return;
+    }
+    save.disabled = true;
+    try {
+      for (const draft of ticked) {
+        await api("POST", "/profile", draft.fact);
+        draft.box.checked = false; // so a second try does not add it twice
+        draft.row.remove();
+      }
+      $("drafts").replaceChildren();
+      $("resume-text").value = "";
+      $("resume-message").textContent = `Added ${ticked.length}. Use Edit below to correct anything.`;
+    } catch (error) {
+      status.textContent = error.message;
+      save.disabled = false;
+    }
+    await showFacts();
+  });
+  $("drafts").replaceChildren(
+    el("h2", { text: "Check these before you add them" }),
+    el("p", { className: "quiet", text: "Untick anything that is wrong or that you could not talk about for two minutes." }),
+    ...drafts.map((draft) => draft.row),
+    found.left_out.length ? el("p", { className: "small quiet",
+      text: `Left out, because the exact words are not in your resume: ${found.left_out.join("; ")}` }) : "",
+    el("div", { className: "buttons" }, save), status);
+  $("drafts").focus();
+}
+
 // --- New job view ---
 
 async function showSetup() {
   const setup = await api("GET", "/setup");
   const steps = [];
   if (!setup.facts) {
-    steps.push(el("li", {}, "Add your skills and projects on the ",
+    steps.push(el("li", {}, "Fill in your profile, from your resume or by hand, on the ",
       el("a", { href: "#profile", text: "profile page" }), "."));
   }
   if (!setup.has_key) {
@@ -519,6 +602,8 @@ $("open-profile").onclick = () => {
   if (location.hash === "#profile") route();
   else location.hash = "profile";
 };
+$("resume-file").onchange = readResume;
+$("resume-form").onsubmit = findFacts;
 $("fact-form").onsubmit = saveFact;
 $("fact-cancel").onclick = () => editFact(null);
 $("posting").oninput = countPosting;

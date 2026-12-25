@@ -43,6 +43,26 @@
     <div id="profile" hidden>
       <h1 tabindex="-1">Your profile</h1>
       <p class="quiet">The agent can only use what is written here. Add things you can talk about for two minutes. This text is sent to Gemini, so leave out your phone, email, address and marks.</p>
+      <section id="import">
+        <h2>Fill it from your resume</h2>
+        <form id="resume-form">
+          <div class="field">
+            <label for="resume-file">Choose your resume</label>
+            <p id="file-help" class="small quiet">PDF, Word (.docx) or text. It is read on this computer.</p>
+            <input id="resume-file" type="file" accept=".pdf,.docx,.txt" aria-describedby="file-help">
+          </div>
+          <div class="field">
+            <label for="resume-text">Text to send to Gemini</label>
+            <p id="text-help" class="small quiet">You can also paste it here. Phone numbers, emails and marks are taken out of a file for you. Check it, and remove your name and address.</p>
+            <textarea id="resume-text" class="medium-box" required aria-describedby="text-help"></textarea>
+          </div>
+          <div class="buttons">
+            <button type="submit">Find my skills and projects</button>
+          </div>
+          <p id="resume-message" role="status"></p>
+        </form>
+        <div id="drafts" tabindex="-1"></div>
+      </section>
       <div id="facts"></div>
       <form id="fact-form">
         <h2 id="fact-title">Add a skill or project</h2>

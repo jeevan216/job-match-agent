@@ -7,7 +7,7 @@ if not exist .venv\Scripts\python.exe (
   echo Setting up for the first time. This takes a minute or two.
   py -3.12 -m venv .venv || goto failed
 )
-.venv\Scripts\python.exe -c "import fastapi, uvicorn, dotenv, google.genai" 2>nul
+.venv\Scripts\python.exe -c "import fastapi, uvicorn, dotenv, pypdf, google.genai" 2>nul
 if errorlevel 1 (
   .venv\Scripts\python.exe -m pip install --disable-pip-version-check -r requirements.txt || goto failed
 )

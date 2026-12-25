@@ -4,7 +4,7 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Annotated
 
-from fastapi import Depends, FastAPI, HTTPException
+from fastapi import Body, Depends, FastAPI, HTTPException
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, StringConstraints
 from starlette.middleware.trustedhost import TrustedHostMiddleware
@@ -12,11 +12,13 @@ from starlette.middleware.trustedhost import TrustedHostMiddleware
 from app import db, gemini
 from app.jobs import create_job, reset_job
 from app.profile import PROFILE_PATH, Fact, NewFact, load_profile, make_fact_id, save_profile
-from app.service import assess_job
+from app.resume import find_facts, read_resume
+from app.service import NO_KEY, assess_job, explain_error
 
 STATIC = Path(__file__).parent / "static"
 INTERRUPTED = "The app was closed before this check finished. Try again."
 EMPTY_PROFILE = "Your profile is empty. Add your skills and projects on the Profile page first."
+MAX_FILE_BYTES = 5_000_000
 BAD_PROFILE = "profile.json is not valid. Fix it, or restore the last version from Git."
 
 
@@ -96,6 +98,15 @@ class NoteEdit(BaseModel):
 
 class Answer(BaseModel):
     answer: text(1_000)
+
+
+class ResumeText(BaseModel):
+    text: text(30_000)
+
+
+class ResumeFacts(BaseModel):
+    facts: list[NewFact]
+    left_out: list[str]
 
 
 class Setup(BaseModel):
@@ -323,6 +334,32 @@ def edit_fact(fact_id: str, new: NewFact, profile: Profile, path: ProfilePath):
 @app.delete("/profile/{fact_id}", status_code=204)
 def delete_fact(fact_id: str, profile: Profile, path: ProfilePath):
     save_profile(without_fact(profile, fact_id), path)
+
+
+# --- Filling the profile from a resume. Neither endpoint saves anything. ---
+
+@app.post("/resume/text", response_model=ResumeText)
+def read_resume_file(data: Annotated[bytes, Body(media_type="application/octet-stream")]):
+    """Read the file on this computer. Gemini is not used."""
+    if len(data) > MAX_FILE_BYTES:
+        raise HTTPException(413, "This file is over 5 MB. Paste the text instead.")
+    try:
+        return {"text": read_resume(data)[:30_000]}
+    except ValueError as error:
+        raise HTTPException(400, str(error))
+
+
+@app.post("/resume/facts", response_model=ResumeFacts)
+def suggest_facts(resume: ResumeText, client: Client):
+    """Ask Gemini for draft facts. The person picks which ones to save."""
+    if client is None:
+        raise HTTPException(503, NO_KEY)
+    try:
+        return find_facts(client, resume.text)
+    except ValueError:
+        raise HTTPException(502, "Gemini sent an answer the app could not read. Try again.")
+    except Exception as error:
+        raise HTTPException(502, explain_error(error))
 
 
 app.mount("/", StaticFiles(directory=STATIC, html=True), name="page")

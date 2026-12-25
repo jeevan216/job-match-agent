@@ -82,6 +82,7 @@ input, textarea, select {
   border-radius: 6px;
 }
 textarea { min-height: 40vh; margin: 8px 0; resize: vertical; }
+.medium-box { min-height: 0; height: 24vh; }
 .short-box { min-height: 0; height: auto; field-sizing: content; }
 .note-box { min-height: 0; field-sizing: content; }
 button {
@@ -98,7 +99,12 @@ button:disabled { color: var(--quiet); background: var(--page); border-color: va
 .main-button { font-weight: 600; color: var(--surface); background: var(--accent); border-color: var(--accent); }
 #job-form > .main-button { margin-top: 16px; }
 #fact-form { border-top: 1px solid var(--line); padding-top: 24px; }
-#facts { margin-top: 24px; }
+#import { margin-top: 24px; }
+#drafts:focus { outline: none; }
+#drafts:not(:empty) { margin-top: 24px; }
+.draft { display: flex; gap: 8px; padding: 16px 0; border-top: 1px solid var(--line); }
+.draft input { width: 16px; height: 16px; margin-top: 4px; flex: none; accent-color: var(--accent); }
+.draft label { margin: 0; }
 #setup { margin-top: 24px; border-bottom: 1px solid var(--line); }
 a { color: var(--accent); }
 .buttons { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px; }
